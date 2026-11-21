@@ -1,39 +1,30 @@
+mod messages;
 mod structs;
 
-use std::env;
-use structs::{AnthropicModel, MessageContent, MessageRequest, MessageResponse, MessageRole};
+use std::io::{self, Write};
+use std::error::Error;
+use messages::{send_message, user_message};
+use structs::{AnthropicModel, MessageRequest};
 
-fn load_env(key: &str) -> Result<String, String> {
-    let value = env::var(key).map_err(|_| format!("Missing {key} environment variable"))?;
-    if value.trim().is_empty() {
-        return Err(format!("{key} is empty"));
-    }
-    Ok(value)
+const MAX_TOKENS: u32 = 1024;
+
+fn prompt() -> io::Result<String> {
+    print!("? ");
+    io::stdout().flush()?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    Ok(input.trim().to_string())
 }
 
-fn main() -> Result<(), String> {
-    let anthropic_api_key = load_env("ANTHROPIC_API_KEY")?;
-    let url = "https://api.anthropic.com/v1/messages";
+fn main() -> Result<(), Box<dyn Error>> {
+    let message = prompt()?;
     let payload = MessageRequest {
         model: AnthropicModel::Haiku,
-        max_tokens: 1024,
-        messages: vec![MessageContent {
-            role: MessageRole::User,
-            content: "Hello, Claude".to_string(),
-        }],
+        max_tokens: MAX_TOKENS,
+        messages: vec![user_message(&message)],
     };
-    let raw = ureq::post(url)
-        .header("x-api-key", anthropic_api_key)
-        .header("anthropic-version", "2026-10-21")
-        .send_json(&payload)
-        .map_err(|e| format!("Request to {url} failed: {e}"))?
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| format!("Failed to fetch {url}: {e}"))?;
-    println!("{}", raw);
-    let parsed: MessageResponse =
-        serde_json::from_str(&raw).map_err(|e| format!("Failed to parse response: {e}"))?;
-
-    println!("{:?}", parsed);
+    let parsed = send_message(payload)?;
+    println!("> {}", parsed.content[0].text);
+    // println!("{:?}", parsed);
     Ok(())
 }
