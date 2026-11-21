@@ -1,6 +1,6 @@
+use crate::structs::{MessageContent, MessageRequest, MessageResponse, MessageRole};
 use std::env;
 use std::error::Error;
-use crate::structs::{MessageContent, MessageRequest, MessageResponse, MessageRole};
 
 const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1";
 
