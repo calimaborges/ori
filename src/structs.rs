@@ -16,12 +16,6 @@ pub enum ResponseType {
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ContentType {
-    Text,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum MessageRole {
     User,
     Assistant,
@@ -51,9 +45,11 @@ pub struct MessageResponse {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-pub struct MessageResponseContent {
-    pub r#type: ContentType,
-    pub text: String,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum MessageResponseContent {
+    Text { text: String },
+    Thinking { thinking: String, signature: String },
+    RedactedThinking { data: String },
 }
 
 #[derive(Debug, Deserialize, Serialize)]
