@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnthropicModel {
     #[serde(rename = "claude-sonnet-5-5")]
     Sonnet,
@@ -21,7 +22,7 @@ pub enum MessageRole {
     Assistant,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageStopReason {
     EndTurn,
@@ -56,4 +57,63 @@ pub enum MessageResponseContent {
 pub struct MessageContent {
     pub role: MessageRole,
     pub content: String,
+}
+
+impl From<&MessageContent> for StoredMessage {
+    fn from(msg: &MessageContent) -> Self {
+        StoredMessage::User {
+            created_at: OffsetDateTime::now_utc(),
+            content: msg.content.clone(),
+        }
+    }
+}
+
+impl From<&MessageResponse> for StoredMessage {
+    fn from(res: &MessageResponse) -> Self {
+        let mut text = String::new();
+        let mut thinking = None;
+        for block in &res.content {
+            match block {
+                MessageResponseContent::Text { text: t } => {
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str(t);
+                }
+                MessageResponseContent::Thinking { thinking: t, .. } => {
+                    if !t.is_empty() {
+                        thinking = Some(t.clone());
+                    }
+                }
+                MessageResponseContent::RedactedThinking { .. } => {}
+            }
+        }
+        StoredMessage::Assistant {
+            created_at: OffsetDateTime::now_utc(),
+            id: res.id.clone(),
+            model: res.model,
+            stop_reason: res.stop_reason,
+            content: text,
+            thinking,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StoredMessage {
+    User {
+        #[serde(with = "time::serde::rfc3339")]
+        created_at: OffsetDateTime,
+        content: String,
+    },
+    Assistant {
+        #[serde(with = "time::serde::rfc3339")]
+        created_at: OffsetDateTime,
+        id: String,
+        model: AnthropicModel,
+        stop_reason: MessageStopReason,
+        content: String,
+        thinking: Option<String>,
+    },
 }

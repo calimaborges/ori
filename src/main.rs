@@ -7,8 +7,8 @@ use messages::{send_message, user_message};
 use std::error::Error;
 use std::fs;
 use std::io::{self, Write};
-use std::path::{PathBuf};
-use structs::{AnthropicModel, MessageRequest, MessageResponseContent};
+use std::path::PathBuf;
+use structs::{AnthropicModel, MessageRequest, MessageResponseContent, StoredMessage};
 use time::{OffsetDateTime, macros::format_description};
 
 const MAX_TOKENS: u32 = 1024;
@@ -55,7 +55,7 @@ fn prompt_u32(text: &str) -> io::Result<u32> {
         let raw = prompt(text)?;
         match raw.parse::<u32>() {
             Ok(n) => return Ok(n),
-            Err(_) => println!("Enter a number")
+            Err(_) => println!("Enter a number"),
         }
     }
 }
@@ -64,38 +64,41 @@ fn path_from_session_id(session_id: &str) -> PathBuf {
     PathBuf::from(format!("{DB_PATH}/{session_id}.jsonl"))
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn select_session() -> Result<PathBuf, Box<dyn Error>> {
     let session_list = list_sessions()?;
     println!("0. new session");
     print_session_list(&session_list);
     let session_idx = prompt_u32("session: ")?;
-    let session_path = if session_idx == 0 {
+    if session_idx == 0 {
         let session_id = new_session_id()?;
         println!("Starting {session_id}...");
-        path_from_session_id(&session_id)
+        Ok(path_from_session_id(&session_id))
     } else {
-        session_list[(session_idx - 1) as usize].clone()
-    };
+        Ok(session_list[(session_idx - 1) as usize].clone())
+    }
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let session_path = select_session()?;
     let input = prompt("? ")?;
     let message = user_message(&input);
-    insert(&session_path, &message)?;
+    insert(&session_path, &StoredMessage::from(&message))?;
     let payload = MessageRequest {
         model: AnthropicModel::Haiku,
         max_tokens: MAX_TOKENS,
         messages: vec![message],
     };
     let parsed = send_message(payload)?;
-    insert(&session_path, &parsed)?;
+    insert(&session_path, &StoredMessage::from(&parsed))?;
     for block in &parsed.content {
         match block {
             MessageResponseContent::Text { text } => println!("> {text}"),
             MessageResponseContent::Thinking { thinking, .. } if !thinking.is_empty() => {
                 println!("(thinking) {thinking}")
             }
-            MessageResponseContent::Thinking { .. }
-            | MessageResponseContent::RedactedThinking { .. } => {}
+            MessageResponseContent::Thinking { .. } => {}
+            MessageResponseContent::RedactedThinking { .. } => {}
         }
     }
-    // println!("{:?}", parsed);
     Ok(())
 }
