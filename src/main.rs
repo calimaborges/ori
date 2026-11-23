@@ -7,8 +7,8 @@ use messages::{send_message, user_message};
 use std::error::Error;
 use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
-use structs::{AnthropicModel, MessageRequest, MessageResponseContent, StoredMessage};
+use std::path::{Path, PathBuf};
+use structs::{AnthropicModel, MessageRequest, StoredMessage, MessageContent};
 use time::{OffsetDateTime, macros::format_description};
 
 const MAX_TOKENS: u32 = 1024;
@@ -78,27 +78,53 @@ fn select_session() -> Result<PathBuf, Box<dyn Error>> {
     }
 }
 
+fn print_chat(message: &StoredMessage) {
+    match message {
+        StoredMessage::User { content, .. } => println!("? {content}"),
+        StoredMessage::Assistant {
+            content, thinking, ..
+        } => {
+            if let Some(thinking) = thinking {
+                if !thinking.is_empty() {
+                    println!("(thinking) {thinking}");
+                }
+            }
+            println!("> {content}");
+        }
+    }
+}
+
+fn load_session_message_list(path: &Path) -> Result<Vec<StoredMessage>, Box<dyn Error>> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let mut messages = Vec::new();
+    for line in jsonl::read(path)? {
+        if line.trim().is_empty() {
+            continue;
+        }
+        messages.push(serde_json::from_str(&line)?);
+    }
+    Ok(messages)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let session_path = select_session()?;
+    let mut transcript = load_session_message_list(&session_path)?;
+    for m in &transcript {
+        print_chat(&m);
+    }
     let input = prompt("? ")?;
-    let message = user_message(&input);
-    insert(&session_path, &StoredMessage::from(&message))?;
+    let stored_user_message = StoredMessage::from(&user_message(&input));
+    transcript.push(stored_user_message);
     let payload = MessageRequest {
         model: AnthropicModel::Haiku,
         max_tokens: MAX_TOKENS,
-        messages: vec![message],
+        messages: transcript.iter().map(MessageContent::from).collect(),
     };
-    let parsed = send_message(payload)?;
-    insert(&session_path, &StoredMessage::from(&parsed))?;
-    for block in &parsed.content {
-        match block {
-            MessageResponseContent::Text { text } => println!("> {text}"),
-            MessageResponseContent::Thinking { thinking, .. } if !thinking.is_empty() => {
-                println!("(thinking) {thinking}")
-            }
-            MessageResponseContent::Thinking { .. } => {}
-            MessageResponseContent::RedactedThinking { .. } => {}
-        }
-    }
+    let stored_assistant_message = StoredMessage::from(&send_message(payload)?);
+    print_chat(&stored_assistant_message);
+    insert(&session_path, transcript.last().expect("user turn"))?;
+    insert(&session_path, &stored_assistant_message)?;
     Ok(())
 }

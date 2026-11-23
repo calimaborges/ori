@@ -59,6 +59,21 @@ pub struct MessageContent {
     pub content: String,
 }
 
+impl From<&StoredMessage> for MessageContent {
+    fn from(msg: &StoredMessage) -> Self {
+        match msg {
+            StoredMessage::User { content, .. } => MessageContent {
+                role: MessageRole::User,
+                content: content.to_string(),
+            },
+            StoredMessage::Assistant { content, .. } => MessageContent {
+                role: MessageRole::Assistant,
+                content: content.to_string(),
+            },
+        }
+    }
+}
+
 impl From<&MessageContent> for StoredMessage {
     fn from(msg: &MessageContent) -> Self {
         StoredMessage::User {

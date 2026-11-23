@@ -30,4 +30,3 @@ pub fn send_message(payload: MessageRequest) -> Result<MessageResponse, Box<dyn 
     let parsed: MessageResponse = serde_json::from_str(&raw)?;
     Ok(parsed)
 }
-
