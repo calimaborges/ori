@@ -26,6 +26,12 @@ pub enum MessageRole {
 #[serde(rename_all = "snake_case")]
 pub enum MessageStopReason {
     EndTurn,
+    MaxTokens,
+    StopSequence,
+    ToolUse,
+    PauseTurn,
+    Refusal,
+    ModelContextWindowExceeded,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

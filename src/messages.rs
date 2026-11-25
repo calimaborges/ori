@@ -20,6 +20,7 @@ pub fn user_message(content: &str) -> MessageContent {
 }
 
 pub fn send_message(payload: MessageRequest) -> Result<MessageResponse, Box<dyn Error>> {
+    // TODO: We should parse errors here and return the proper Response.
     let anthropic_api_key = load_env("ANTHROPIC_API_KEY")?;
     let raw = ureq::post(format!("{ANTHROPIC_URL}/messages"))
         .header("x-api-key", anthropic_api_key)

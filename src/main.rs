@@ -8,7 +8,7 @@ use std::error::Error;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use structs::{AnthropicModel, MessageRequest, StoredMessage, MessageContent};
+use structs::{AnthropicModel, MessageContent, MessageRequest, MessageStopReason, StoredMessage};
 use time::{OffsetDateTime, macros::format_description};
 
 const MAX_TOKENS: u32 = 1024;
@@ -114,17 +114,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     for m in &transcript {
         print_chat(&m);
     }
-    let input = prompt("? ")?;
-    let stored_user_message = StoredMessage::from(&user_message(&input));
-    transcript.push(stored_user_message);
-    let payload = MessageRequest {
-        model: AnthropicModel::Haiku,
-        max_tokens: MAX_TOKENS,
-        messages: transcript.iter().map(MessageContent::from).collect(),
-    };
-    let stored_assistant_message = StoredMessage::from(&send_message(payload)?);
-    print_chat(&stored_assistant_message);
-    insert(&session_path, transcript.last().expect("user turn"))?;
-    insert(&session_path, &stored_assistant_message)?;
-    Ok(())
+    loop {
+        let input = prompt("? ")?;
+        let stored_user_message = StoredMessage::from(&user_message(&input));
+        transcript.push(stored_user_message);
+        let payload = MessageRequest {
+            model: AnthropicModel::Haiku,
+            max_tokens: MAX_TOKENS,
+            messages: transcript.iter().map(MessageContent::from).collect(),
+        };
+        let assistant_message = send_message(payload)?;
+        match assistant_message.stop_reason {
+            MessageStopReason::EndTurn => {
+                let stored_assistant_message = StoredMessage::from(&assistant_message);
+                print_chat(&stored_assistant_message);
+                insert(&session_path, transcript.last().expect("user turn"))?;
+                insert(&session_path, &stored_assistant_message)?;
+            },
+            MessageStopReason::MaxTokens => {
+                println!("Session reached max tokens limit. Start a new one.");
+            },
+            MessageStopReason::StopSequence => {
+                println!(
+                    "Stop Sequence triggered. Don't know how you reached that. We haven't implemented stop sequences yet."
+                );
+            },
+            _ => {
+                todo!()
+            }
+        }
+    }
 }
